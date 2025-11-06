@@ -1,7 +1,8 @@
 using System.Globalization;
+using System.Security.Cryptography.X509Certificates;
 using System.Text;
-using UglyToad.PdfPig;
-using UglyToad.PdfPig.Content;
+using Tickets.Extensions;
+using Tickets.FileAccess;
 
 namespace Tickets.TicketsAggregator
 {
@@ -15,35 +16,39 @@ namespace Tickets.TicketsAggregator
             [".jp"] = new CultureInfo("ja-JP"),
         };
 
-        public TicketsAggregator(string ticketsFolder)
+        private readonly IFileWriter _fileWriter;
+        private readonly IDocumentReader _documentsReader;
+
+        public TicketsAggregator(string ticketsFolder,
+            IFileWriter fileWriter,
+            IDocumentReader documentsReader)
         {
             _ticketsFolder = ticketsFolder;
+            _fileWriter = fileWriter;
+            _documentsReader = documentsReader;
         }
 
         public void Run()
         {
             var stringBuilder = new StringBuilder();
+            var ticketDocuments = _documentsReader.Read(_ticketsFolder);
 
-            foreach (var filePath in Directory.GetFiles(_ticketsFolder, "*.pdf"))
+            foreach (var document in ticketDocuments)
             {
-                using PdfDocument document = PdfDocument.Open(filePath);
-
-                Page page = document.GetPage(1);
-                var lines = ProcessPage(page);
+                // using PdfDocument document = PdfDocument.Open(filePath);
+                var lines = ProcessDocument(document);
                 stringBuilder.AppendLine(string.Join(Environment.NewLine, lines));
 
 
             }
-            SaveTicketData(stringBuilder);
+            _fileWriter.Write(stringBuilder.ToString(), _ticketsFolder, "aggregatedTickets.txt");
         }
 
-        private IEnumerable<string> ProcessPage(Page page)
+        private IEnumerable<string> ProcessDocument(string document)
         {
-            string text = page.Text;
+            var split = document.Split(new[] { "Title:", "Date:", "Time:", "Visit us" }, StringSplitOptions.None);
 
-            var split = text.Split(new[] { "Title:", "Date:", "Time:", "Visit us" }, StringSplitOptions.None);
-
-            var domain = ExtractDomain(split.Last());
+            var domain = split.Last().ExtractDomain();
             var ticketCulture = _domainToCultureMapping[domain];
 
             for (int i = 1; i <= split.Length - 3; i += 3)
@@ -67,22 +72,6 @@ namespace Tickets.TicketsAggregator
             var ticketData = $"{title,-40}|{dateAsStringInvariant}|{timeAsStringInvariant}";
 
             return ticketData;
-        }
-
-        private void SaveTicketData(StringBuilder stringBuilder)
-        {
-
-            var resultPath = Path.Combine(_ticketsFolder, "aggregatedTickets.txt");
-            File.WriteAllText(resultPath, stringBuilder.ToString());
-            System.Console.WriteLine("Result saved into " + resultPath);
-        }
-
-        // www.ourCinema.com
-        private static string ExtractDomain(string webAddress)
-        {
-            var lastIndex = webAddress.LastIndexOf('.');
-
-            return webAddress[lastIndex..];
         }
     }
 }
