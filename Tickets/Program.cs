@@ -26,12 +26,20 @@ public class TicketsAggregator
     {
         foreach (var filePath in Directory.GetFiles(_ticketsFolder, "*.pdf"))
         {
-            using (PdfDocument document = PdfDocument.Open(filePath))
-            {
+            using PdfDocument document = PdfDocument.Open(filePath);
 
-                Page page = document.GetPage(1);
-                string text = page.Text;
+            Page page = document.GetPage(1);
+            string text = page.Text;
+
+            var split = text.Split(new[] { "Title:", "Date:", "Time:", "Visit us" }, StringSplitOptions.None);
+
+            for (int i = 1; i<= split.Length-3; i+=3)
+            {
+                var title = split[i];
+                var date = split[i + 1];
+                var time = split[i + 3];
             }
+            
         }
     }
 }
